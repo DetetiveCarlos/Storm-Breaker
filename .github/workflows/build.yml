@@ -1,0 +1,34 @@
+name: Build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: current
+      - name: Separar arquivo
+        run: |
+          P=/tmp/p
+          J=$P/src/main/java/br/com/stormbreaker
+          R=$P/src/main/resources
+          mkdir -p $J $R
+          tr -d '\r' < codigo.txt | awk -v p=$P -v r=$R -v j=$J '
+            /^rootProject\.name/ {f=p"/settings.gradle"}
+            /^plugins[ \t]*\{/ {f=p"/build.gradle"}
+            /^name:/ {f=r"/plugin.yml"}
+            /^lightning-effect:/ {f=r"/config.yml"}
+            /^package / {f=j"/StormBreaker.java"}
+            /^org\.gradle/ {next}
+            f {print > f}'
+          grep -q '^api-version' $R/plugin.yml || sed -i "/^main:/a api-version: '26.3'" $R/plugin.yml
+      - run: gradle -p /tmp/p build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StormBreaker
+          path: /tmp/p/build/libs/*.jar
