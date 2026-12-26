@@ -14,11 +14,18 @@ jobs:
           gradle-version: current
       - name: Separar arquivo
         run: |
+          SRC=$(grep -rl --exclude-dir=.git --exclude-dir=.github '^package br.com.stormbreaker' . | head -n 1 || true)
+          if [ -z "$SRC" ]; then
+            echo "Codigo nao encontrado. Arquivos no repositorio:"
+            find . -type f -not -path './.git/*'
+            exit 1
+          fi
+          echo "Usando $SRC"
           P=/tmp/p
           J=$P/src/main/java/br/com/stormbreaker
           R=$P/src/main/resources
           mkdir -p $J $R
-          tr -d '\r' < codigo.txt | awk -v p=$P -v r=$R -v j=$J '
+          tr -d '\r' < "$SRC" | awk -v p=$P -v r=$R -v j=$J '
             /^rootProject\.name/ {f=p"/settings.gradle"}
             /^plugins[ \t]*\{/ {f=p"/build.gradle"}
             /^name:/ {f=r"/plugin.yml"}
