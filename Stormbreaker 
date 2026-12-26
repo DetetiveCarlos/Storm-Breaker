@@ -1,0 +1,282 @@
+rootProject.name = 'StormBreaker'
+
+plugins {
+    id 'java'
+}
+
+group = 'br.com.stormbreaker'
+version = '1.0.0'
+
+repositories {
+    maven {
+        name = 'papermc'
+        url = 'https://repo.papermc.io/repository/maven-public/'
+    }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:26.3.build.+'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+tasks.jar {
+    archiveBaseName = 'StormBreaker'
+}
+
+org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8
+org.gradle.parallel=true
+
+name: StormBreaker
+version: 1.0.0
+main: br.com.stormbreaker.StormBreaker
+description: Machado Storm Breaker
+author: ServerOwner
+
+commands:
+  stormbreaker:
+    description: Gerencia o Storm Breaker
+    usage: /stormbreaker <give|reload>
+    permission: stormbreaker.admin
+
+permissions:
+  stormbreaker.admin:
+    description: Permite entregar o item e recarregar o plugin
+    default: op
+
+lightning-effect: true
+
+
+package br.com.stormbreaker;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Sound;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+
+import java.util.Map;
+
+public class StormBreaker extends JavaPlugin
+        implements Listener, CommandExecutor {
+
+    private NamespacedKey itemKey;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+
+        itemKey = new NamespacedKey(this, "storm_breaker");
+
+        Bukkit.getPluginManager().registerEvents(this, this);
+
+        if (getCommand("stormbreaker") != null) {
+            getCommand("stormbreaker").setExecutor(this);
+        }
+
+        getLogger().info("Storm Breaker ativado!");
+    }
+
+    @Override
+    public void onDisable() {
+        getLogger().info("Storm Breaker desativado!");
+    }
+
+    private ItemStack createStormBreaker() {
+        ItemStack item = new ItemStack(Material.IRON_AXE);
+
+        ItemMeta meta = item.getItemMeta();
+
+        meta.displayName(
+            Component.text("Storm Breaker", NamedTextColor.AQUA)
+        );
+
+        meta.getPersistentDataContainer().set(
+            itemKey,
+            PersistentDataType.BYTE,
+            (byte) 1
+        );
+
+        item.setItemMeta(meta);
+
+        return item;
+    }
+
+    private boolean isStormBreaker(ItemStack item) {
+        if (item == null || item.getType() != Material.IRON_AXE) {
+            return false;
+        }
+
+        if (!item.hasItemMeta()) {
+            return false;
+        }
+
+        return item.getItemMeta()
+            .getPersistentDataContainer()
+            .has(itemKey, PersistentDataType.BYTE);
+    }
+
+    @EventHandler
+    public void onEntityHit(EntityDamageByEntityEvent event) {
+
+        if (!(event.getDamager() instanceof Player player)) {
+            return;
+        }
+
+        if (!(event.getEntity() instanceof LivingEntity target)) {
+            return;
+        }
+
+        ItemStack weapon = player.getInventory().getItemInMainHand();
+
+        if (!isStormBreaker(weapon)) {
+            return;
+        }
+
+        if (!getConfig().getBoolean("lightning-effect", true)) {
+            return;
+        }
+
+        target.getWorld().strikeLightningEffect(
+            target.getLocation()
+        );
+    }
+
+    @Override
+    public boolean onCommand(
+            CommandSender sender,
+            Command command,
+            String label,
+            String[] args) {
+
+        if (!sender.hasPermission("stormbreaker.admin")) {
+            sender.sendMessage(
+                Component.text(
+                    "Você não tem permissão!",
+                    NamedTextColor.RED
+                )
+            );
+            return true;
+        }
+
+        if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
+            reloadConfig();
+
+            sender.sendMessage(
+                Component.text(
+                    "Storm Breaker recarregado!",
+                    NamedTextColor.GREEN
+                )
+            );
+
+            return true;
+        }
+
+        if (args.length >= 2 && args[0].equalsIgnoreCase("give")) {
+
+            Player target = Bukkit.getPlayerExact(args[1]);
+
+            if (target == null) {
+                sender.sendMessage(
+                    Component.text(
+                        "Jogador não encontrado.",
+                        NamedTextColor.RED
+                    )
+                );
+                return true;
+            }
+
+            int amount = 1;
+
+            if (args.length >= 3) {
+                try {
+                    amount = Integer.parseInt(args[2]);
+                } catch (NumberFormatException exception) {
+                    sender.sendMessage(
+                        Component.text(
+                            "Quantidade inválida.",
+                            NamedTextColor.RED
+                        )
+                    );
+                    return true;
+                }
+            }
+
+            if (amount < 1 || amount > 64) {
+                sender.sendMessage(
+                    Component.text(
+                        "A quantidade deve ser de 1 a 64.",
+                        NamedTextColor.RED
+                    )
+                );
+                return true;
+            }
+
+            for (int i = 0; i < amount; i++) {
+                Map<Integer, ItemStack> leftovers =
+                    target.getInventory().addItem(createStormBreaker());
+
+                for (ItemStack leftover : leftovers.values()) {
+                    target.getWorld().dropItemNaturally(
+                        target.getLocation(),
+                        leftover
+                    );
+                }
+            }
+
+            sender.sendMessage(
+                Component.text(
+                    "Storm Breaker entregue para " + target.getName() + "!",
+                    NamedTextColor.GREEN
+                )
+            );
+
+            target.sendMessage(
+                Component.text(
+                    "Você recebeu um Storm Breaker!",
+                    NamedTextColor.AQUA
+                )
+            );
+
+            return true;
+        }
+
+        sender.sendMessage(
+            Component.text(
+                "Use: /stormbreaker give <jogador> [quantidade]",
+                NamedTextColor.YELLOW
+            )
+        );
+
+        sender.sendMessage(
+            Component.text(
+                "Use: /stormbreaker reload",
+                NamedTextColor.YELLOW
+            )
+        );
+
+        return true;
+    }
+}
